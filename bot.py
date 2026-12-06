@@ -1,11 +1,13 @@
 import os
 import sqlite3, random, string
+from threading import Thread
+from flask import Flask
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, MessageHandler, filters
 
-# بوت مزرعة الوحوش - النسخة المعدلة
+# بوت مزرعة الوحوش - نسخة Web Service المجانية
 TOKEN = os.environ.get("TOKEN")
-ADMIN_KEY = "AWAB-2026"  # مفتاح لوحة التحكم
+ADMIN_KEY = "AWAB-2026"
 
 OWNER = {
     "name": "اواب الطيب نايل الريح",
@@ -15,6 +17,19 @@ OWNER = {
 
 PRICES = {1:1000, 2:2000, 3:3000, 4:4000, 5:5000}
 FEED_PRICE = 100
+
+# --- سيرفر وهمي عشان Render ما يقفل البوت ---
+web = Flask(__name__)
+@web.route('/')
+def home():
+    return "Bot is Running ✅ - Farm Bot by Awab"
+
+def run_web():
+    port = int(os.environ.get("PORT", 10000))
+    web.run(host="0.0.0.0", port=port)
+
+Thread(target=run_web, daemon=True).start()
+# --- نهاية السيرفر الوهمي ---
 
 con = sqlite3.connect("farm.db", check_same_thread=False)
 cur = con.cursor()
@@ -52,7 +67,6 @@ def admin_menu():
     ])
 
 async def start(update, context):
-    print(f"📩 /start من: {update.effective_user.id}")
     if not is_bot_on():
         await update.message.reply_text("⏸️ البوت متوقف حالياً للصيانة.")
         return
@@ -74,13 +88,9 @@ async def on_text(update, context):
     uid = update.effective_user.id
     txt = update.message.text.strip()
     step = context.user_data.get("step")
-    print(f"💬 رسالة من {uid} | النص: {txt} | الخطوة: {step}")
-
     if not is_bot_on() and not str(step).startswith("adm_"):
         await update.message.reply_text("⏸️ البوت متوقف حالياً للصيانة.")
         return
-
-    # تغيير بيانات المالك
     if step == "adm_owner":
         try:
             name, bank, acc = [x.strip() for x in txt.split("|")]
@@ -97,8 +107,6 @@ async def on_text(update, context):
             await update.message.reply_text("اكتب بالصيغة دي:\nالاسم | البنك | الرقم\nمثال: اواب الطيب نايل الريح | ماي كاشي | 07040278017298")
         context.user_data["step"] = None
         return
-
-    # تغيير الأسعار
     if step == "adm_price":
         try:
             lvl, price = txt.split("=")
@@ -108,8 +116,6 @@ async def on_text(update, context):
             await update.message.reply_text("اكتب: 1=1200")
         context.user_data["step"] = None
         return
-
-    # إضافة وحش
     if step == "adm_add":
         species = txt
         for lvl in range(1, 6):
@@ -122,8 +128,6 @@ async def on_text(update, context):
         await update.message.reply_text(f"تم ✅ {species} - مستوى 1 نزل السوق، والباقي في الخزنة")
         context.user_data["step"] = None
         return
-
-    # الشكوى
     if step == "complaint":
         cur.execute("INSERT INTO complaints (user_id, text) VALUES (?,?)", (uid, txt))
         con.commit()
@@ -138,8 +142,6 @@ async def on_text(update, context):
                 pass
         context.user_data["step"] = None
         return
-
-    # التسجيل
     if step == "name":
         if len(txt.split()) < 4:
             await update.message.reply_text("اكتب اسمك الرباعي كامل (4 أسماء)")
@@ -148,7 +150,6 @@ async def on_text(update, context):
         context.user_data["step"] = "bank_type"
         await update.message.reply_text("اختر البنك: بنكك / ماي كاشي / فوري")
         return
-
     if step == "bank_type":
         if txt not in ["بنكك", "ماي كاشي", "فوري"]:
             await update.message.reply_text("مسموح بس: بنكك / ماي كاشي / فوري")
@@ -157,7 +158,6 @@ async def on_text(update, context):
         context.user_data["step"] = "bank_acc"
         await update.message.reply_text("اكتب رقم حسابك في " + txt)
         return
-
     if step == "bank_acc":
         cur.execute("SELECT id FROM users WHERE bank_acc=?", (txt,))
         if cur.fetchone():
@@ -168,8 +168,6 @@ async def on_text(update, context):
         context.user_data["step"] = None
         await update.message.reply_text(f"تم تسجيلك ✅\n{context.user_data['name']} | {context.user_data['bank_type']} {txt}", reply_markup=main_menu())
         return
-
-    # لو أرسل نص بدون خطوة محددة
     await update.message.reply_text("اكتب /start عشان تبدأ أو تفتح القائمة.")
 
 async def on_button(update, context):
@@ -177,7 +175,6 @@ async def on_button(update, context):
     await q.answer()
     uid = q.from_user.id
     data = q.data
-
     if data == "back":
         await q.edit_message_text("اختر قسم:", reply_markup=main_menu()); return
     if data == "adm_owner":
@@ -237,14 +234,12 @@ async def on_button(update, context):
 
 if __name__ == "__main__":
     if not TOKEN:
-        raise ValueError("متغير البيئة TOKEN غير مضبوط! عرّفه قبل تشغيل البوت.")
-
+        raise ValueError("متغير البيئة TOKEN غير مضبوط!")
     cur.execute("SELECT key,val FROM settings WHERE key IN ('owner_name','owner_bank','owner_acc')")
     for k, v in cur.fetchall():
         if k == "owner_name": OWNER["name"] = v
         if k == "owner_bank": OWNER["bank"] = v
         if k == "owner_acc": OWNER["acc"] = v
-
     app = ApplicationBuilder().token(TOKEN).connect_timeout(15).read_timeout(15).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("admin", admin_cmd))
