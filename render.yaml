@@ -1,7 +1,6 @@
 services:
-    - type: worker
+    - type: web
     name: farm-bot
-    env: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: python bot.py
+    env: docker
+    dockerfilePath: ./Dockerfile
     plan: free
