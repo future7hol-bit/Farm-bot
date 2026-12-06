@@ -1,6 +1,1 @@
-services:
-    - type: web
-    name: farm-bot
-    env: docker
-    dockerfilePath: ./Dockerfile
-    plan: free
+
